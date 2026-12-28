@@ -1,46 +1,65 @@
-# Aletheia: Self-Verifying Reasoning Project (PRO EDITION)
+# Aletheia
 
-**A Google Tunix Hackathon Submission**
+**A reasoning model that shows its work, checks it, then votes on the answer.**
 
-Aletheia is a reasoning model that "shows its work" by verifying its own logic before producing a final answer. This "Pro" version includes **Direct Preference Optimization (DPO)** and **Self-Consistency (Voting)**.
+Language models often sound sure when they are wrong. Aletheia explores a simple fix: make the model write out its reasoning, verify it, and only then answer. At question time it reasons four separate times, and the most common answer wins. Built for the Google Tunix Hackathon.
 
-## 📂 Project Structure
+<p align="center"><img src="docs/card.svg" width="420" alt="Aletheia: four lines of reasoning meet in one agreed answer"></p>
 
-- `dataset_generator.py`: **[Advanced]** Generates "Chosen" vs "Rejected" reasoning pairs for DPO.
-- `train_tpu.py`: Standard SFT training script (Start here).
-- `train_dpo.py`: **[Advanced]** DPO Preference Learning script.
-- `inference.py`: **[Advanced]** Runs 4x Self-Consistency paths and votes on the best answer.
-- `model_config.py`: Configuration for Gemma 2 2B + TPU.
+> **Status: hackathon prototype.** The training and voting scripts are here. Trained weights and benchmark results are not. The limits are listed below.
 
-## 🚀 How to Run
+## How it answers
 
-### 1. Data Generation (DPO Pairs)
-Run locally to generate the advanced dataset:
-```bash
-python dataset_generator.py
-```
-This creates `data/train_dpo.jsonl`.
-
-### 2. Kaggle Training (Two Stages)
-Upload the folder to Kaggle (TPU v3-8).
-
-**Stage 1: SFT (Foundation)**
-```bash
-python train_tpu.py
+```mermaid
+flowchart LR
+    Q([Question]) --> A[Path 1]
+    Q --> B[Path 2]
+    Q --> C[Path 3]
+    Q --> D[Path 4]
+    A & B & C & D --> V{{Majority vote}}
+    V --> R([Answer])
 ```
 
-**Stage 2: DPO (Alignment) [Optional but Powerful]**
-```bash
-python train_dpo.py
+Each path is asked to follow the same structure:
+
+```xml
+<reasoning>    Work through the problem step by step.  </reasoning>
+<verification> Put the answer back in and check it.     </verification>
+<answer>       Only then, answer.                       </answer>
 ```
 
-### 3. Advanced Inference
-To see "Self-Consistency" in action (Majority Voting):
+## What's inside
+
+| File | What it does |
+| :-- | :-- |
+| `dataset_generator.py` | Writes pairs of answers: one with a real check, one that just says "looks good" |
+| `train_tpu.py` | Fine-tunes Gemma 2 2B with LoRA to use the structure above |
+| `train_dpo.py` | Second training stage, on the well-checked answers |
+| `inference.py` | Reasons four times and takes a majority vote |
+| `model_config.py` | Model, LoRA and TPU settings |
+
+**Built with:** Gemma 2 2B, KerasNLP, JAX and LoRA, set up for a Kaggle TPU.
+
+## Run it
+
+You need access to Gemma on Kaggle and a TPU or a large GPU.
+
 ```bash
-python inference.py
+git clone https://github.com/magudeshhmw/Google-Tunix-Hack.git
+cd Google-Tunix-Hack
+pip install keras keras-nlp jax
+
+python train_tpu.py    # stage 1: learn the structure
+python train_dpo.py    # stage 2: train on well-checked answers
+python inference.py    # reason four ways and vote
 ```
 
-## 🧠 The "Pro" Architecture
-1.  **SFT**: Teaches the XML structure `<reasoning>...<verification>`.
-2.  **DPO**: Teaches the model to *prefer* robust verification over lazy checks.
-3.  **Test-Time Compute**: We generate multiple reasoning paths and filter out those where self-verification fails.
+## Known limits
+
+- **Preference training isn't finished.** `train_dpo.py` learns from the good answers only. It doesn't use the rejected ones yet, so it is not full DPO.
+- **The voting script loads the base model.** Load your trained weights in `inference.py` to test your own run.
+- **The training data is small.** It is generated from a few maths, coding and logic templates.
+
+---
+
+Built by [Magudeshwaran H](https://magudeshhmw.github.io).
